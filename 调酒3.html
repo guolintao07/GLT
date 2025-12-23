@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>LT 情绪调酒师</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- html2canvas 用于生成长图 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <!-- 字体引入 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;500;700;900&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Three.js Import Map -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <style>
+        /* CSS 变量定义主题颜色 */
+        :root {
+            --bg-color: #050505;
+            --text-primary: #f0f0f0;
+            --text-secondary: rgba(255, 255, 255, 0.7);
+            --text-tertiary: rgba(255, 255, 255, 0.4);
+            
+            --glass-bg: rgba(30, 30, 30, 0.6);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --glass-shadow: rgba(0, 0, 0, 0.5);
+            
+            --btn-bg: #ffffff;
+            --btn-text: #000000;
+            --btn-hover: #e5e5e5;
+            
+            --scan-line-color: rgba(255,255,255,0.5);
+            --dot-color: #ffffff;
+            --dot-shadow: rgba(255,255,255,0.8);
+            
+            --track-bg: rgba(255,255,255,0.1);
+        }
+
+        body.light-mode {
+            --bg-color: #f2f2f7;
+            --text-primary: #1d1d1f;
+            --text-secondary: rgba(0, 0, 0, 0.7);
+            --text-tertiary: rgba(0, 0, 0, 0.4);
+            
+            --glass-bg: rgba(255, 255, 255, 0.75);
+            --glass-border: rgba(0, 0, 0, 0.08);
+            --glass-shadow: rgba(0, 0, 0, 0.1);
+            
+            --btn-bg: #1d1d1f;
+            --btn-text: #ffffff;
+            --btn-hover: #333333;
+            
+            --scan-line-color: rgba(0,0,0,0.2);
+            --dot-color: #1d1d1f;
+            --dot-shadow: rgba(0,0,0,0.2);
+            
+            --track-bg: rgba(0,0,0,0.1);
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            font-family: 'Noto Sans SC', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            transition: background-color 0.5s ease, color 0.5s ease;
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%; z-index: 1;
+        }
+
+        #ui-layer {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 10;
+            pointer-events: none; display: flex; flex-direction: column; justify-content: space-between;
+        }
+
+        .interactive { pointer-events: auto; }
+
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 8px 32px 0 var(--glass-shadow);
+            transition: all 0.5s ease;
+        }
+
+        @keyframes breathe {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.02); }
+            100% { transform: scale(1); }
+        }
+        .breathing-btn { animation: breathe 3s infinite ease-in-out; }
+
+        .page-section {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            opacity: 0; visibility: hidden;
+            transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1), transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transform: scale(0.95);
+        }
+        .page-section.active { opacity: 1; visibility: visible; transform: scale(1); }
+
+        .font-serif { font-family: 'Noto Serif SC', serif; }
+
+        .emotion-bar-track {
+            background: var(--track-bg); height: 2px; width: 100%; position: relative;
+        }
+        .emotion-dot {
+            width: 12px; height: 12px; background: var(--dot-color); border-radius: 50%;
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            box-shadow: 0 0 10px var(--dot-shadow); transition: left 0.3s ease-out, background-color 0.5s ease;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .scan-line {
+            position: absolute; top: 0; left: 0; width: 100%; height: 2px;
+            background: linear-gradient(to right, transparent, var(--scan-line-color), transparent);
+            animation: scan 3s linear infinite; opacity: 0.3;
+        }
+        @keyframes scan { 0% { top: 0; } 100% { top: 100%; } }
+
+        .text-theme-primary { color: var(--text-primary); }
+        .text-theme-secondary { color: var(--text-secondary); }
+        .text-theme-tertiary { color: var(--text-tertiary); }
+        
+        .btn-theme { background-color: var(--btn-bg); color: var(--btn-text); }
+        .btn-theme:hover { background-color: var(--btn-hover); }
+
+        #page-welcome { background-color: rgba(0,0,0,0.4); backdrop-filter: blur(5px); }
+        body.light-mode #page-welcome { background-color: rgba(255,255,255,0.4); }
+
+        #page-result { background-color: transparent; }
+        
+        #result-gradient-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at 50% 30%, rgba(10,10,10,0.95), #000);
+            transition: background 1.5s ease; z-index: -1;
+        }
+        body.light-mode #result-gradient-layer { background: radial-gradient(circle at 50% 30%, #fff, #f0f0f5); }
+
+        #export-container {
+            position: fixed; top: 0; left: 0; width: 450px; min-height: 900px;
+            background: #1a1a1a; color: white; z-index: -9999; opacity: 0;
+            font-family: 'Noto Sans SC', sans-serif; background-size: cover; background-position: center; pointer-events: none;
+        }
+        .export-card {
+            background: rgba(255, 255, 255, 0.15); backdrop-filter: blur(25px);
+            border: 1px solid rgba(255, 255, 255, 0.3); box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+        }
+
+        #mood-input {
+            background: transparent; border: none; border-bottom: 1px solid var(--text-tertiary);
+            color: var(--text-primary); text-align: center; font-family: 'Noto Serif SC', serif;
+            font-size: 1.5rem; outline: none; width: 80%; max-width: 300px; padding: 10px 0;
+            transition: border-color 0.3s;
+        }
+        #mood-input:focus { border-bottom-color: var(--text-primary); }
+        #mood-input::placeholder { color: var(--text-tertiary); font-style: italic; font-size: 1rem; }
+
+        .text-clean { text-shadow: none; }
+        
+        #toast-container {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            z-index: 9999; pointer-events: none;
+        }
+        .toast {
+            background: rgba(255, 255, 255, 0.9); color: #000; padding: 10px 20px;
+            border-radius: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            margin-bottom: 10px; opacity: 0; transform: translateY(-20px);
+            transition: all 0.3s ease; font-size: 14px; font-weight: 500;
+        }
+        .toast.show { opacity: 1; transform: translateY(0); }
+
+        /* 历史记录悬停效果 */
+        .history-item { cursor: pointer; border-left: 3px solid transparent; }
+        .history-item:hover { border-left-color: var(--text-primary); background-color: var(--track-bg); }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+    <div id="toast-container"></div>
+    
+    <div id="ui-layer">
+        
+        <div class="w-full p-6 flex justify-between items-center z-50 interactive">
+            <div class="flex items-center gap-3">
+                <div class="text-3xl font-black tracking-tighter text-theme-primary" style="font-family: 'Noto Sans SC', sans-serif;">LT</div>
+                <div class="h-6 w-px bg-theme-tertiary opacity-30"></div>
+                <div class="text-xs tracking-[0.2em] text-theme-secondary mt-1">EMOTIVE MIXOLOGY</div>
+            </div>
+            <div class="flex gap-4">
+                <button id="theme-btn" class="w-10 h-10 rounded-full border border-[var(--glass-border)] flex items-center justify-center hover:bg-[var(--track-bg)] transition text-theme-primary">
+                    <i class="fa-solid fa-moon"></i>
+                </button>
+                <button id="history-btn" class="w-10 h-10 rounded-full border border-[var(--glass-border)] flex items-center justify-center hover:bg-[var(--track-bg)] transition text-theme-primary">
+                    <i class="fa-solid fa-clock-rotate-left text-sm opacity-80"></i>
+                </button>
+            </div>
+        </div>
+
+        <section id="page-welcome" class="page-section active interactive">
+            <div class="text-center p-8 max-w-md">
+                <h1 class="text-4xl md:text-5xl font-serif mb-4 tracking-wider text-theme-primary">情绪调酒师</h1>
+                <p class="text-theme-secondary mb-8 font-light leading-relaxed">
+                    打破次元壁，<br>用二次元的色彩重构你的情绪。<br>写下你的心情，生成专属动漫特调。
+                </p>
+                <div class="flex flex-col gap-4">
+                    <button id="start-btn" class="px-8 py-3 btn-theme rounded-full font-medium tracking-wide transition-colors flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all">
+                        <i class="fa-solid fa-martini-glass"></i> 开始情绪调制
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <section id="page-analysis" class="page-section interactive">
+            <div class="absolute inset-0 pointer-events-none">
+                <div class="scan-line"></div>
+            </div>
+
+            <div id="question-phase" class="absolute inset-0 flex flex-col items-center justify-center z-20 transition-opacity duration-500">
+                <h3 class="text-2xl font-serif text-theme-primary mb-6">你今天心情怎么样？</h3>
+                <input type="text" id="mood-input" placeholder="例如：有点累，想去二次元世界..." autocomplete="off">
+                <button id="confirm-mood-btn" class="mt-8 px-6 py-2 border border-[var(--glass-border)] text-theme-primary rounded-full hover:bg-[var(--track-bg)] transition text-sm tracking-widest uppercase">
+                    确认并分析
+                </button>
+            </div>
+
+            <div id="analyzing-phase" class="absolute bottom-0 w-full p-6 pb-12 flex flex-col items-center opacity-0 pointer-events-none transition-opacity duration-500">
+                <div id="analysis-status" class="mb-8 text-center">
+                    <div class="text-sm tracking-widest uppercase text-theme-tertiary mb-2">Analyzing Spectrum</div>
+                    <div id="status-text" class="font-serif text-xl italic text-theme-primary opacity-90 transition-opacity duration-300">正在连接神经元网络...</div>
+                </div>
+
+                <div class="w-full max-w-xs mb-8">
+                    <div class="flex justify-between text-[10px] text-theme-tertiary mb-2 tracking-widest">
+                        <span>CALM</span>
+                        <span>NEUTRAL</span>
+                        <span>BRIGHT</span>
+                    </div>
+                    <div class="emotion-bar-track">
+                        <div id="emotion-dot" class="emotion-dot"></div>
+                    </div>
+                </div>
+
+                <button id="mix-btn" class="glass-panel px-10 py-4 rounded-full text-lg font-light tracking-widest breathing-btn text-theme-primary hover:bg-[var(--track-bg)] transition duration-500">
+                    调制此刻 Mood Mix
+                </button>
+            </div>
+        </section>
+
+        <section id="page-result" class="page-section interactive">
+            <div id="result-gradient-layer"></div>
+
+            <div class="w-full h-full overflow-y-auto no-scrollbar py-20 px-6 flex flex-col items-center z-10">
+                
+                <div class="text-center mb-8 fade-in-up" style="animation-delay: 0.1s">
+                    <div id="cocktail-en" class="text-xs tracking-[0.3em] text-theme-tertiary mb-2 uppercase">Your Exclusive Blend</div>
+                    <h2 id="cocktail-name" class="text-3xl md:text-4xl font-serif text-theme-primary leading-tight text-clean"></h2>
+                    <div id="user-mood-display" class="mt-2 text-sm text-theme-secondary opacity-80 italic font-serif"></div>
+                </div>
+
+                <div class="w-72 h-72 mb-8 relative flex items-center justify-center flex-shrink-0">
+                    <!-- 动漫效果图容器 -->
+                    <div class="relative w-full h-full rounded-full overflow-hidden border-4 border-[var(--glass-border)] shadow-[0_0_30px_rgba(255,255,255,0.2)] bg-black/40">
+                        <img id="anime-result-image" class="w-full h-full object-cover" alt="Anime Cocktail" style="opacity: 0; transition: opacity 1s ease;">
+                    </div>
+                </div>
+
+                <div id="recipe-card" class="glass-panel w-full max-w-md p-6 rounded-2xl mb-8 transition-all hover:shadow-2xl relative flex flex-col">
+                    <div id="section-emotion" class="mb-6">
+                        <div class="flex justify-between items-end mb-6 border-b border-[var(--glass-border)] pb-4">
+                            <span class="font-serif text-lg text-theme-primary">情绪配方</span>
+                            <span id="cocktail-date" class="text-xs text-theme-tertiary font-mono"></span>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-y-6 gap-x-4 text-sm">
+                            <div>
+                                <div class="text-theme-tertiary text-xs mb-1 uppercase tracking-wider">Base Note · 基酒</div>
+                                <div id="recipe-base" class="font-medium text-theme-primary"></div>
+                            </div>
+                            <div>
+                                <div class="text-theme-tertiary text-xs mb-1 uppercase tracking-wider">Sensation · 体感</div>
+                                <div id="recipe-sensation" class="font-medium text-theme-primary"></div>
+                            </div>
+                            <div>
+                                <div class="text-theme-tertiary text-xs mb-1 uppercase tracking-wider">Aroma · 香调</div>
+                                <div id="recipe-aroma" class="font-medium text-theme-primary"></div>
+                            </div>
+                            <div>
+                                <div class="text-theme-tertiary text-xs mb-1 uppercase tracking-wider">Intensity · 浓度</div>
+                                <div class="flex items-center gap-2">
+                                    <span id="recipe-intensity" class="font-medium text-theme-primary"></span>
+                                    <div class="h-1 w-12 bg-[var(--track-bg)] rounded-full overflow-hidden">
+                                        <div id="intensity-bar" class="h-full bg-[var(--text-primary)] w-[63%]"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="mt-6">
+                            <p id="cocktail-desc" class="text-sm font-light leading-relaxed text-theme-secondary italic"></p>
+                        </div>
+                    </div>
+
+                    <div class="w-full h-px bg-[var(--glass-border)] mb-6"></div>
+
+                    <div id="section-recipe">
+                        <div class="flex justify-between items-end mb-4">
+                            <span class="font-serif text-lg text-theme-primary">制作指南</span>
+                            <span class="text-xs text-theme-tertiary uppercase tracking-wider">CRAFT GUIDE</span>
+                        </div>
+                        <div class="space-y-5 text-sm">
+                            <div>
+                                <div class="text-theme-tertiary text-xs mb-2 uppercase tracking-wider flex items-center gap-2">
+                                    <i class="fa-solid fa-wine-bottle"></i> INGREDIENTS · 材料
+                                </div>
+                                <ul id="real-ingredients" class="list-disc list-inside text-theme-primary space-y-1.5 pl-1 opacity-90 text-sm"></ul>
+                            </div>
+                            <div>
+                                <div class="text-theme-tertiary text-xs mb-2 uppercase tracking-wider flex items-center gap-2">
+                                    <i class="fa-solid fa-list-ol"></i> STEPS · 做法
+                                </div>
+                                <ol id="real-steps" class="list-decimal list-inside text-theme-secondary space-y-2 pl-1 text-sm"></ol>
+                            </div>
+                            <!-- 新增：调配思路板块 -->
+                            <div class="bg-[var(--track-bg)] p-4 rounded-lg border border-[var(--glass-border)] mt-4">
+                                <div class="flex flex-col gap-2">
+                                    <div class="text-[10px] text-theme-tertiary uppercase tracking-wider flex items-center gap-1">
+                                        <i class="fa-solid fa-brain"></i> Rationale · 调配思路
+                                    </div>
+                                    <p id="recipe-rationale" class="text-xs text-theme-secondary leading-relaxed italic"></p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex gap-4 mb-10 flex-shrink-0">
+                    <button id="restart-btn" class="px-6 py-3 border border-[var(--glass-border)] text-theme-primary rounded-full text-sm hover:bg-[var(--track-bg)] transition">
+                        再调一杯
+                    </button>
+                    <button id="save-btn" class="px-6 py-3 btn-theme rounded-full text-sm transition flex items-center gap-2 shadow-lg hover:shadow-xl">
+                        <i class="fa-solid fa-download"></i> 保存特调卡片
+                    </button>
+                </div>
+            </div>
+        </section>
+        
+        <div id="history-panel" class="fixed top-0 right-0 h-full w-80 glass-panel transform translate-x-full transition-transform duration-500 z-50 p-6 interactive">
+            <div class="flex justify-between items-center mb-8">
+                <h3 class="font-serif text-xl text-theme-primary">历史酒单</h3>
+                <button id="close-history" class="text-theme-tertiary hover:text-theme-primary"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div id="history-list" class="space-y-4 overflow-y-auto h-[calc(100%-80px)] no-scrollbar">
+                <!-- 历史列表将注入这里 -->
+            </div>
+        </div>
+
+    </div>
+
+    <!-- 导出长图容器 -->
+    <div id="export-container" class="flex flex-col items-center justify-between p-10 relative">
+        <div id="export-bg-overlay" class="absolute inset-0 bg-black/30 z-0"></div>
+        <div class="absolute inset-0 border-[16px] border-white/10 z-0"></div>
+        
+        <div class="relative z-10 w-full flex flex-col h-full justify-between">
+            <div class="text-center pt-6">
+                <div class="text-[10px] tracking-[0.5em] uppercase opacity-80 mb-3">LT Emotive Collection</div>
+                <h1 id="export-name" class="text-5xl font-serif font-bold mb-2 drop-shadow-xl leading-tight"></h1>
+                <div id="export-en" class="text-base font-light uppercase tracking-wider opacity-80 mb-4"></div>
+                <div id="export-mood-text" class="text-sm font-serif italic opacity-70 mb-6"></div>
+                <div class="w-16 h-0.5 bg-white/60 mx-auto rounded-full"></div>
+            </div>
+
+            <div class="flex justify-center mb-4">
+                <div class="w-48 h-48 rounded-full overflow-hidden border-4 border-white/20 shadow-2xl bg-black/20">
+                    <img id="export-img-preview" class="w-full h-full object-cover">
+                </div>
+            </div>
+
+            <div class="export-card rounded-xl p-8 my-4 mx-4 flex-grow flex flex-col justify-center">
+                <div class="flex justify-between items-start mb-8 pb-6 border-b border-white/20">
+                    <div>
+                        <span class="text-[10px] uppercase opacity-60 block mb-1">Base Spirit</span>
+                        <span id="export-base" class="text-xl font-serif"></span>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-[10px] uppercase opacity-60 block mb-1">Aroma Note</span>
+                        <span id="export-aroma" class="text-xl font-serif"></span>
+                    </div>
+                </div>
+
+                <div class="mb-10 relative">
+                    <i class="fa-solid fa-quote-left absolute -top-3 -left-2 text-3xl opacity-20"></i>
+                    <p id="export-desc" class="text-base italic font-light leading-8 opacity-95 px-6 text-center"></p>
+                    <i class="fa-solid fa-quote-right absolute -bottom-3 -right-2 text-3xl opacity-20"></i>
+                </div>
+
+                <div class="bg-black/20 rounded-lg p-6 border border-white/5">
+                    <div class="flex items-center gap-2 mb-4 opacity-80">
+                        <i class="fa-solid fa-flask text-xs"></i>
+                        <span class="text-xs uppercase tracking-wider font-bold">Recipe</span>
+                    </div>
+                    <ul id="export-ingredients" class="text-sm space-y-2 opacity-90 font-mono list-none mb-6 border-l-2 border-white/30 pl-4"></ul>
+                    
+                    <div class="flex items-center gap-2 mb-4 opacity-80">
+                        <i class="fa-solid fa-wand-magic-sparkles text-xs"></i>
+                        <span class="text-xs uppercase tracking-wider font-bold">Craft</span>
+                    </div>
+                    <ol id="export-steps" class="text-sm space-y-2 opacity-90 list-decimal list-inside"></ol>
+                </div>
+                <!-- 导出图也加上Rationale -->
+                <div class="mt-4 pt-4 border-t border-white/10 opacity-80">
+                     <p id="export-rationale" class="text-xs italic font-light"></p>
+                </div>
+            </div>
+
+            <div class="text-center pb-6">
+                <div class="flex justify-between items-end px-4">
+                    <div class="text-left">
+                        <div class="text-[9px] uppercase opacity-50">Created Date</div>
+                        <div id="export-date" class="text-xs font-mono opacity-90"></div>
+                    </div>
+                    <div class="text-right">
+                         <div class="text-[9px] uppercase opacity-50">Unique Code</div>
+                         <div class="text-xs font-mono opacity-90 tracking-widest">#<span id="export-code"></span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ==========================================
+        // 0. 全局状态
+        // ==========================================
+        const state = {
+            currentPhase: 'welcome',
+            theme: 'dark', 
+            emotion: { dominant: 'Neutral', value: 0.5 },
+            userInput: "", 
+            currentCocktail: null,
+            history: [] // 存储完整对象
+        };
+
+        function showToast(message) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'toast show';
+            toast.innerText = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => container.removeChild(toast), 300);
+            }, 3000);
+        }
+
+        // ==========================================
+        // 1. 无限酒单生成器 (增强步骤与逻辑说明)
+        // ==========================================
+        class CocktailGenerator {
+            constructor() {
+                this.moods = {
+                    Happy: {
+                        keywords: ["开心", "快乐", "兴奋", "期待", "美好", "happy", "棒", "赞", "不错", "喜欢", "爱", "元气", "哈哈", "顺利", "nice", "good"],
+                        adjectives: ["闪光", "元气", "金色", "跳跃", "甜蜜"],
+                        nouns: ["魔法", "旋律", "白日梦", "假日", "气泡"],
+                        bases: ["Gin", "Rum", "Vodka", "Prosecco"],
+                        flavors: ["柑橘", "菠萝", "水蜜桃", "接骨木花"],
+                        colors: ["#fde047", "#fbcfe8", "#fdba74", "#67e8f9"],
+                        glassTypes: ['martini', 'highball'], 
+                        iceTypes: ['none', 'cubes'],
+                        garnishTypes: ['cherry', 'lemon'],
+                        descTemplates: ["如同{adj}的{noun}，在二次元的午后炸裂。", "粉色的气泡，是异世界不愿醒来的梦。"]
+                    },
+                    Sad: {
+                        keywords: ["难过", "累", "伤心", "郁闷", "孤独", "sad", "不好", "糟糕", "痛苦", "失落", "想哭", "emo", "没劲", "低落", "阴", "bad", "丧", "苦", "不怎么好", "不太好"],
+                        adjectives: ["午夜", "深海", "迷雾", "失重", "灰色"],
+                        nouns: ["回声", "叹息", "蓝调", "眼泪", "森林"],
+                        bases: ["Whisky", "Dark Rum", "Brandy"],
+                        flavors: ["海盐", "烟熏", "橡木", "黑巧克力"],
+                        colors: ["#1e1b4b", "#334155", "#134e4a", "#4c1d95"],
+                        glassTypes: ['rock'], 
+                        iceTypes: ['sphere'],
+                        garnishTypes: ['mint', 'lemon'],
+                        descTemplates: ["来份你语句中带起的{noun}，拥抱此刻的宁静。", "适合独自品尝的厚重感，让思绪慢慢沉淀。"]
+                    },
+                    Angry: {
+                        keywords: ["生气", "愤怒", "怒", "火", "angry", "烦", "讨厌", "滚", "气死", "暴躁", "不爽", "恨", "md", "fuck", "shit"],
+                        adjectives: ["熔岩", "暴烈", "红色", "激辣", "燃烧"],
+                        nouns: ["激流", "重拳", "愤怒", "火焰", "荆棘"],
+                        bases: ["Tequila", "High Proof Rum", "Mezcal"],
+                        flavors: ["辣椒", "生姜", "肉桂", "血橙"],
+                        colors: ["#dc2626", "#b45309", "#991b1b", "#7f1d1d"],
+                        glassTypes: ['rock', 'highball'], 
+                        iceTypes: ['cubes', 'none'],
+                        garnishTypes: ['lemon', 'cherry'],
+                        descTemplates: ["既然情绪在{adj}，不如就让它更热烈一些。", "一杯敬混乱，一杯敬自由。"]
+                    },
+                    Neutral: {
+                        keywords: ["平静", "还行", "普通", "一般", "发呆", "neutral", "无聊", "凑合", "没事", "发呆", "放空", "随便", "无感", "just so so", "累"],
+                        adjectives: ["留白", "纯净", "透明", "亚麻", "平和"],
+                        nouns: ["画布", "呼吸", "触感", "庭院", "水滴"],
+                        bases: ["Vodka", "Gin", "Sake"],
+                        flavors: ["黄瓜", "芦荟", "绿茶", "茉莉"],
+                        colors: ["#a7f3d0", "#e2e8f0", "#f1f5f9", "#94a3b8"],
+                        glassTypes: ['highball', 'martini'], 
+                        iceTypes: ['cubes', 'none'],
+                        garnishTypes: ['mint', 'lemon'],
+                        descTemplates: ["在这个喧嚣的世界里，平静是最昂贵的奢侈品。", "回归本真，不需要多余的装饰。"]
+                    }
+                };
+            }
+
+            analyze(inputText) {
+                if (!inputText || inputText.trim() === "") {
+                    const keys = Object.keys(this.moods);
+                    return keys[Math.floor(Math.random() * keys.length)];
+                }
+                const text = inputText.toLowerCase();
+                for (const [mood, data] of Object.entries(this.moods)) {
+                    if (data.keywords.some(keyword => text.includes(keyword))) return mood;
+                }
+                // 默认兜底：增加一点随机性，但偏向 Neutral
+                return Math.random() > 0.7 ? 'Happy' : 'Neutral'; 
+            }
+
+            // 新增：生成Rationale解释
+            generateRationale(base, flavor, mood) {
+                const baseLogic = {
+                    "Gin": "金酒复杂的植物香气能梳理混乱的思绪",
+                    "Rum": "朗姆酒的热带甜味是很好的情绪安慰剂",
+                    "Vodka": "纯净的伏特加提供了一个无偏见的基底",
+                    "Prosecco": "起泡酒的跳跃气泡能物理层面提升多巴胺",
+                    "Whisky": "威士忌的木质调能够承载并消化沉重的情绪",
+                    "Dark Rum": "深色朗姆的焦糖感带来类似拥抱的温暖",
+                    "Brandy": "白兰地的馥郁果香适合用来回味",
+                    "Tequila": "龙舌兰独特的草本泥土气息能让人瞬间清醒",
+                    "Mezcal": "梅斯卡尔的烟熏味与强烈的情绪共鸣",
+                    "Sake": "清酒的米香带有东方的克制与包容"
+                };
+
+                const flavorLogic = {
+                    "柑橘": "明亮的柑橘调负责点亮心头的阴霾",
+                    "菠萝": "浓郁的果香试图构建一个暂时的避难所",
+                    "海盐": "微咸的口感模拟了眼泪或海风的味道",
+                    "烟熏": "烟熏味为情绪增加了一层迷雾般的质感",
+                    "辣椒": "辣椒素的刺激能让压抑的能量找到出口",
+                    "黄瓜": "清脆的黄瓜香气让过热的大脑降温",
+                    "茉莉": "幽香的茉莉带来安神与内省的时刻"
+                };
+
+                const bl = baseLogic[base] || "这款基酒提供了坚实的骨架";
+                const fl = flavorLogic[flavor] || `辅以${flavor}的风味进行调和`;
+                
+                return `${bl}，而${fl}。这杯特调试图用味觉的平衡来呼应你此刻“${mood}”的状态。`;
+            }
+
+            generate(emotionType) {
+                const data = this.moods[emotionType] || this.moods.Neutral;
+                const adj = this.randomPick(data.adjectives);
+                const noun = this.randomPick(data.nouns);
+                const cnName = `${adj}·${noun}`;
+                
+                const glass = this.randomPick(data.glassTypes);
+                const ice = this.randomPick(data.iceTypes);
+                const garnish = this.randomPick(data.garnishTypes);
+                
+                const base = this.randomPick(data.bases);
+                const flavor = this.randomPick(data.flavors);
+                const desc = this.randomPick(data.descTemplates).replace("{adj}", adj).replace("{noun}", noun);
+
+                // 配方生成逻辑
+                const ingredients = [`${base} 45ml`, `${flavor}风味 15ml`];
+                if (glass === 'highball') ingredients.push("苏打水/汤力水 补满");
+                if (ice === 'sphere') ingredients.push("老冰球 1枚");
+                if (garnish === 'lemon') ingredients.push("装饰：柠檬皮");
+                if (garnish === 'mint') ingredients.push("装饰：新鲜薄荷");
+                if (garnish === 'cherry') ingredients.push("装饰：酒渍樱桃");
+
+                // 优化：根据杯型定制步骤 (Building vs Stirring)
+                let steps = [];
+                if (glass === 'highball') {
+                    // 长饮杯：直调法 (Build)
+                    steps = [
+                        `在高球杯中加满${ice === 'none' ? '冰块' : '冰块'}。`,
+                        `量取 ${base} 和 ${flavor}风味糖浆倒入杯中。`,
+                        "缓缓注入苏打水至九分满，提拉冰块混合。",
+                        `最后摆上${garnish.replace('lemon','柠檬').replace('mint','薄荷').replace('cherry','樱桃')}作为装饰。`
+                    ];
+                } else if (glass === 'martini') {
+                    // 马提尼杯：搅拌滤冰法 (Stir & Strain)
+                    steps = [
+                        "在搅拌杯中加入冰块进行冰杯。",
+                        `倒入 ${base} 与 ${flavor}成分，快速搅拌20秒。`,
+                        "使用滤冰器将酒液滤入冰镇过的马提尼杯。",
+                        "轻挤柠檬皮油于液面，并完成装饰。"
+                    ];
+                } else {
+                    // 古典杯：古典做法 (Build/Stir)
+                    steps = [
+                        "在古典杯中放入一枚大冰球。",
+                        `倒入 ${base} 与 ${flavor}，轻轻搅拌让酒体降温。`,
+                        "待冰块表面微微融化，释放出水份。",
+                        "插入装饰物，静置片刻即可饮用。"
+                    ];
+                }
+
+                const rationale = this.generateRationale(base, flavor, emotionType);
+
+                const color1 = this.randomPick(data.colors);
+                const color2 = this.randomPick(data.colors);
+                const bgGradient = `linear-gradient(135deg, ${color1}, ${color2})`;
+                const hexColor = new THREE.Color(color1);
+
+                return {
+                    cn: cnName, name: `The ${adj} ${noun}`, base, note: flavor, desc,
+                    ingredients, steps, rationale, // 新增
+                    bgGradient, dominantMood: emotionType, colorHex: hexColor,
+                    glassType: glass, iceType: ice, garnishType: garnish
+                };
+            }
+            randomPick(array) { return array[Math.floor(Math.random() * array.length)]; }
+        }
+
+        // ==========================================
+        // 2. Visualizer: 动态重构场景 (Reconstruct Scene)
+        // ==========================================
+        class Visualizer {
+            constructor() {
+                this.container = document.getElementById('canvas-container');
+                this.scene = new THREE.Scene();
+                this.camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 100);
+                this.camera.position.set(0, 1.5, 7);
+                
+                this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                this.container.appendChild(this.renderer.domElement);
+
+                this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+                this.controls.enableDamping = true; 
+                this.controls.enableZoom = false; 
+                this.controls.enablePan = false;
+                
+                this.clock = new THREE.Clock();
+                this.currentMeshGroup = new THREE.Group();
+                this.scene.add(this.currentMeshGroup);
+
+                this.gradientTexture = this.createGradientTexture();
+                this.initLights();
+                
+                // 初始显示一个默认的高球杯
+                this.buildScene({ glassType: 'highball', iceType: 'none', garnishType: 'none', colorHex: new THREE.Color(0xffffff) });
+                
+                this.animate();
+                window.addEventListener('resize', this.onResize.bind(this));
+            }
+
+            createGradientTexture() {
+                const canvas = document.createElement('canvas');
+                canvas.width = 4; canvas.height = 1;
+                const ctx = canvas.getContext('2d');
+                const g = ctx.createLinearGradient(0,0,4,0);
+                g.addColorStop(0,'#555'); g.addColorStop(0.5,'#bbb'); g.addColorStop(1,'#fff');
+                ctx.fillStyle = g; ctx.fillRect(0,0,4,1);
+                const t = new THREE.CanvasTexture(canvas);
+                t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
+                return t;
+            }
+
+            initLights() {
+                const amb = new THREE.AmbientLight(0xffffff, 0.7);
+                this.scene.add(amb);
+                const dir = new THREE.DirectionalLight(0xffffff, 1.2);
+                dir.position.set(2, 4, 3);
+                this.scene.add(dir);
+            }
+
+            // 核心：根据数据构建场景
+            buildScene(data) {
+                // 清理旧模型
+                while(this.currentMeshGroup.children.length > 0){ 
+                    const obj = this.currentMeshGroup.children[0];
+                    if(obj.geometry) obj.geometry.dispose();
+                    this.currentMeshGroup.remove(obj); 
+                }
+
+                const toonMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.gradientTexture, transparent: true, opacity: 0.3, side: THREE.FrontSide });
+                const liquidMat = new THREE.MeshToonMaterial({ color: data.colorHex, gradientMap: this.gradientTexture });
+                const outlineMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide });
+
+                // 1. 杯型几何体
+                let glassGeo, liquidGeo, outlineGeo;
+                let liquidSurfaceY = 0; // 记录液面高度，用于放置冰块
+                
+                if (data.glassType === 'martini') {
+                    // 马提尼杯：圆锥体 + 细杆 + 底座
+                    glassGeo = new THREE.CylinderGeometry(1.5, 0.1, 1.2, 32, 1, true);
+                    glassGeo.translate(0, 0.6, 0); // 上移
+                    liquidGeo = new THREE.CylinderGeometry(1.3, 0.1, 1.0, 32);
+                    liquidGeo.translate(0, 0.6, 0);
+                    
+                    // 额外添加杆和底座
+                    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.5), toonMat);
+                    stem.position.y = -0.75;
+                    this.currentMeshGroup.add(stem);
+                    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.05), toonMat);
+                    base.position.y = -1.5;
+                    this.currentMeshGroup.add(base);
+                    
+                    outlineGeo = new THREE.CylinderGeometry(1.52, 0.12, 1.22, 32, 1, true);
+                    outlineGeo.translate(0, 0.6, 0);
+                    
+                    liquidSurfaceY = 1.1; // 马提尼液面大约位置
+
+                } else if (data.glassType === 'rock') {
+                    // 古典杯：矮圆柱
+                    glassGeo = new THREE.CylinderGeometry(1.0, 0.9, 1.8, 32, 1, true);
+                    liquidGeo = new THREE.CylinderGeometry(0.95, 0.85, 1.4, 32);
+                    liquidGeo.translate(0, -0.15, 0);
+                    outlineGeo = new THREE.CylinderGeometry(1.02, 0.92, 1.82, 32, 1, true);
+                    
+                    liquidSurfaceY = 0.55; // 1.4/2 - 0.15 = 0.55
+
+                } else {
+                    // Highball (默认)：高圆柱
+                    glassGeo = new THREE.CylinderGeometry(0.8, 0.8, 2.5, 32, 1, true);
+                    liquidGeo = new THREE.CylinderGeometry(0.75, 0.75, 2.0, 32);
+                    liquidGeo.translate(0, -0.2, 0);
+                    outlineGeo = new THREE.CylinderGeometry(0.82, 0.82, 2.52, 32, 1, true);
+                    
+                    liquidSurfaceY = 0.8; // 2.0/2 - 0.2 = 0.8
+                }
+
+                this.currentMeshGroup.add(new THREE.Mesh(glassGeo, toonMat));
+                this.currentMeshGroup.add(new THREE.Mesh(liquidGeo, liquidMat));
+                this.currentMeshGroup.add(new THREE.Mesh(outlineGeo, outlineMat));
+
+                // 2. 冰块逻辑 (修改：浮在水面)
+                if (data.iceType === 'cubes') {
+                    const iceGeo = new THREE.BoxGeometry(0.35, 0.35, 0.35);
+                    const iceMat = new THREE.MeshToonMaterial({ color: 0xdddddd, gradientMap: this.gradientTexture, transparent: true, opacity: 0.6 });
+                    // 随机放置3个冰块，高度根据 liquidSurfaceY 计算
+                    for(let i=0; i<3; i++) {
+                        const cube = new THREE.Mesh(iceGeo, iceMat);
+                        // x,z 随机偏移，不超出杯口半径
+                        const r = Math.random() * 0.4;
+                        const theta = Math.random() * Math.PI * 2;
+                        
+                        // Y轴位置：液面附近，稍微沉浮
+                        const floatY = liquidSurfaceY - 0.1 + (Math.random() * 0.15); 
+                        
+                        cube.position.set(r * Math.cos(theta), floatY, r * Math.sin(theta));
+                        
+                        // 随机旋转，看起来更自然
+                        cube.rotation.set(Math.random(), Math.random(), Math.random());
+                        this.currentMeshGroup.add(cube);
+                    }
+                } else if (data.iceType === 'sphere') {
+                    const sphereGeo = new THREE.SphereGeometry(0.6, 16, 16);
+                    const iceMat = new THREE.MeshToonMaterial({ color: 0xeeeeee, gradientMap: this.gradientTexture, transparent: true, opacity: 0.5 });
+                    const sphere = new THREE.Mesh(sphereGeo, iceMat);
+                    // 冰球稍微浮起来一点
+                    sphere.position.y = -0.2 + 0.3; // 放在底部向上一点
+                    this.currentMeshGroup.add(sphere);
+                }
+
+                // 3. 装饰
+                if (data.garnishType === 'lemon') {
+                    const lemonGeo = new THREE.CylinderGeometry(0.6, 0.6, 0.05, 16);
+                    const lemonMat = new THREE.MeshToonMaterial({ color: 0xffeb3b, gradientMap: this.gradientTexture });
+                    const lemon = new THREE.Mesh(lemonGeo, lemonMat);
+                    // 挂在杯口
+                    const rimY = data.glassType === 'martini' ? 1.2 : (data.glassType === 'rock' ? 0.9 : 1.25);
+                    const rimX = data.glassType === 'martini' ? 1.5 : (data.glassType === 'rock' ? 1.0 : 0.8);
+                    lemon.position.set(rimX, rimY, 0);
+                    lemon.rotation.z = Math.PI / 2;
+                    lemon.rotation.x = Math.PI / 4;
+                    this.currentMeshGroup.add(lemon);
+                } else if (data.garnishType === 'cherry') {
+                    const cherryGeo = new THREE.SphereGeometry(0.15, 16, 16);
+                    const cherryMat = new THREE.MeshToonMaterial({ color: 0xd50000, gradientMap: this.gradientTexture });
+                    const cherry = new THREE.Mesh(cherryGeo, cherryMat);
+                    // 稍微浮在上面
+                    cherry.position.set(0.3, liquidSurfaceY + 0.1, 0.3);
+                    this.currentMeshGroup.add(cherry);
+                } else if (data.garnishType === 'mint') {
+                    const mintGeo = new THREE.ConeGeometry(0.2, 0.5, 3); // 简化的叶子
+                    const mintMat = new THREE.MeshToonMaterial({ color: 0x4caf50, gradientMap: this.gradientTexture });
+                    const mint = new THREE.Mesh(mintGeo, mintMat);
+                    mint.position.set(-0.3, liquidSurfaceY + 0.3, 0);
+                    mint.rotation.z = -0.3;
+                    this.currentMeshGroup.add(mint);
+                }
+
+                // 4. 吸管逻辑
+                if (data.glassType === 'highball') {
+                    this.addStraw();
+                }
+
+                // 保存引用以便动画
+                this.liquidMesh = this.currentMeshGroup.children.find(c => c.material === liquidMat);
+            }
+
+            addStraw() {
+                const strawGeo = new THREE.CylinderGeometry(0.04, 0.04, 3.5, 8);
+                const strawMat = new THREE.MeshToonMaterial({ color: 0xcccccc, side: THREE.DoubleSide });
+                const straw = new THREE.Mesh(strawGeo, strawMat);
+                
+                // 倾斜放置
+                straw.rotation.z = 0.2; // 倾斜
+                straw.rotation.x = 0.1;
+                // 位置调整：底部在杯底，上部伸出
+                straw.position.set(0.3, 0.5, 0);
+                
+                this.currentMeshGroup.add(straw);
+            }
+
+            snapshot() {
+                // 调整相机以拍全景
+                const oldPos = this.camera.position.clone();
+                // 离得稍远一点，视角抬高，保证杯脚和装饰都在画面内
+                this.camera.position.set(0, 1.0, 5.5); 
+                this.camera.lookAt(0, 0, 0);
+                
+                this.renderer.render(this.scene, this.camera);
+                const dataURL = this.renderer.domElement.toDataURL('image/png');
+                
+                this.camera.position.copy(oldPos); // 恢复
+                return dataURL;
+            }
+
+            updateEmotionVisuals(data) {
+                // 分析阶段的简单颜色变化 (只在Analysis页有效，buildScene会在结果页覆盖它)
+                if(this.liquidMesh) {
+                    const target = new THREE.Color(data.dominant === 'Happy' ? 0xffd700 : (data.dominant==='Sad'?0x60a5fa:0xff4500));
+                    this.liquidMesh.material.color.lerp(target, 0.05);
+                }
+            }
+
+            onResize() {
+                this.camera.aspect = window.innerWidth / window.innerHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+
+            animate() {
+                requestAnimationFrame(this.animate.bind(this));
+                const time = this.clock.getElapsedTime();
+                
+                // 旋转整个 Group
+                if (state.currentPhase === 'analysis') {
+                    this.currentMeshGroup.rotation.y = Math.sin(time * 0.5) * 0.2;
+                    this.currentMeshGroup.rotation.z = Math.sin(time * 0.3) * 0.05;
+                } else {
+                    this.currentMeshGroup.rotation.y += 0.005; // 结果页展示旋转
+                }
+                
+                this.controls.update();
+                this.renderer.render(this.scene, this.camera);
+            }
+
+            transitionToResult() {
+                // 简单过渡
+            }
+            updateTheme() {}
+        }
+
+        // ==========================================
+        // 3. 模拟逻辑
+        // ==========================================
+        class Simulator {
+            constructor(onResult) { this.onResult = onResult; this.timer = null; }
+            start(targetMood) {
+                this.timer = setInterval(() => {
+                    const time = Date.now() / 1000;
+                    const noise = (Math.sin(time) * 0.5 + 0.5) * 0.7 + Math.random() * 0.3;
+                    let dominant = targetMood || 'Neutral';
+                    if (Math.random() > 0.9) {
+                        const rand = Math.random();
+                        if (rand > 0.7) dominant = 'Happy'; else if (rand > 0.4) dominant = 'Sad';
+                    }
+                    this.onResult({ dominant, value: noise });
+                }, 600);
+            }
+            stop() { if(this.timer) clearInterval(this.timer); }
+        }
+
+        // ==========================================
+        // 4. 控制逻辑
+        // ==========================================
+        const cocktailGen = new CocktailGenerator();
+        const visualizer = new Visualizer();
+        let simulator;
+
+        function switchPage(pageName) {
+            state.currentPhase = pageName;
+            document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active'));
+            document.getElementById(`page-${pageName}`).classList.add('active');
+            if(pageName === 'result') visualizer.transitionToResult();
+        }
+
+        function handleSimulationResult(data) {
+            if (state.currentPhase !== 'analysis') return;
+            state.emotion = data;
+            visualizer.updateEmotionVisuals(data);
+            
+            let pos = 50;
+            if (data.dominant === 'Happy') pos = 75 + Math.random() * 20;
+            else if (data.dominant === 'Sad') pos = 5 + Math.random() * 20;
+            else if (data.dominant === 'Angry') pos = 50 + (Math.random() - 0.5) * 60;
+            else pos = 40 + Math.random() * 20;
+            document.getElementById('emotion-dot').style.left = `${Math.max(5, Math.min(95, pos))}%`;
+
+            const statusMap = { Happy: "感知到雀跃的微光...", Sad: "捕捉到深沉的静谧...", Angry: "检测到剧烈的能量...", Neutral: "正在调和纯净基底..." };
+            if (Math.random() > 0.7) {
+                const txt = document.getElementById('status-text');
+                txt.style.opacity = 0;
+                setTimeout(() => { txt.innerText = statusMap[data.dominant]; txt.style.opacity = 1; }, 300);
+            }
+        }
+
+        // 显示鸡尾酒结果（公用函数，用于生成新酒和加载历史）
+        function displayCocktailResult(pick) {
+             state.currentCocktail = pick;
+
+            // 1. 重建 3D 场景以匹配酒款
+            visualizer.buildScene(pick);
+
+            // 2. 拍照 (延迟一帧以确保渲染完成)
+            setTimeout(() => {
+                const imgData = visualizer.snapshot();
+                const resultImg = document.getElementById('anime-result-image');
+                resultImg.src = imgData;
+                resultImg.style.opacity = 1;
+                document.getElementById('export-img-preview').src = imgData;
+            }, 100);
+
+            // UI 填充
+            document.getElementById('cocktail-name').innerHTML = `${pick.cn}<br><span class="text-lg opacity-60 font-sans tracking-normal">${pick.name}</span>`;
+            document.getElementById('cocktail-date').innerText = new Date().toLocaleDateString();
+            document.getElementById('recipe-base').innerText = pick.base;
+            document.getElementById('recipe-aroma').innerText = pick.note;
+            document.getElementById('cocktail-desc').innerText = pick.desc;
+            
+            const userMoodEl = document.getElementById('user-mood-display');
+            // 注意：加载历史记录时可能没有 userInput，这里做个简单兼容
+            const moodText = pick.userInput || state.userInput;
+            userMoodEl.style.display = moodText ? 'block' : 'none';
+            userMoodEl.innerText = moodText ? `Mood: “${moodText}”` : "";
+
+            const intensity = Math.floor(Math.random() * 40) + 30;
+            document.getElementById('recipe-intensity').innerText = `0.${intensity}`;
+            document.getElementById('intensity-bar').style.width = `${intensity}%`;
+            document.getElementById('recipe-sensation').innerText = ["Soft 柔和", "Tight 紧绷", "Floating 漂浮", "Heavy 厚重"][Math.floor(Math.random()*4)];
+
+            document.getElementById('real-ingredients').innerHTML = pick.ingredients.map(i => `<li>${i}</li>`).join('');
+            document.getElementById('real-steps').innerHTML = pick.steps.map(s => `<li>${s}</li>`).join('');
+            document.getElementById('recipe-rationale').innerText = pick.rationale; // 填充Rationale
+
+            const gradientLayer = document.getElementById('result-gradient-layer');
+            let bg;
+            if(state.theme === 'dark') {
+                 bg = `linear-gradient(to bottom, rgba(0,0,0,0.6), rgba(0,0,0,0.9)), ${pick.bgGradient}`;
+            } else {
+                 bg = `linear-gradient(rgba(255,255,255,0.8), rgba(255,255,255,0.8)), ${pick.bgGradient}`;
+            }
+            gradientLayer.style.background = bg;
+
+            switchPage('result');
+        }
+
+        function generateCocktail() {
+            const pick = cocktailGen.generate(state.emotion.dominant);
+            pick.userInput = state.userInput; // 保存用户输入到对象里
+
+            // 存入历史（存完整对象）
+            state.history.unshift(pick);
+            renderHistory();
+
+            displayCocktailResult(pick);
+        }
+
+        // 新增：加载历史记录
+        window.loadFromHistory = (index) => {
+            const pick = state.history[index];
+            if(pick) {
+                displayCocktailResult(pick);
+                // 关闭侧边栏
+                document.getElementById('history-panel').classList.add('translate-x-full');
+            }
+        };
+
+        function renderHistory() {
+            document.getElementById('history-list').innerHTML = state.history.map((item, index) => `
+                <div onclick="loadFromHistory(${index})" class="history-item p-4 bg-[var(--track-bg)] rounded-lg hover:bg-[var(--glass-bg)] transition mb-2 flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full flex-shrink-0 shadow-inner border border-white/20" style="background: ${item.bgGradient}"></div>
+                    <div>
+                        <div class="font-serif text-sm text-theme-primary">${item.cn}</div>
+                        <div class="text-xs text-theme-tertiary mt-1 uppercase">${item.dominantMood}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // 事件绑定
+        document.getElementById('confirm-mood-btn').addEventListener('click', () => {
+            const input = document.getElementById('mood-input').value;
+            state.userInput = input;
+            const mood = cocktailGen.analyze(input);
+            document.getElementById('question-phase').style.opacity = '0';
+            document.getElementById('question-phase').style.pointerEvents = 'none';
+            setTimeout(() => {
+                document.getElementById('analyzing-phase').style.opacity = '1';
+                document.getElementById('analyzing-phase').style.pointerEvents = 'auto';
+                if(simulator) simulator.stop();
+                simulator = new Simulator(handleSimulationResult);
+                simulator.start(mood);
+            }, 500);
+        });
+
+        document.getElementById('mix-btn').addEventListener('click', () => {
+            document.getElementById('mix-btn').innerText = "调制中...";
+            setTimeout(generateCocktail, 1200);
+        });
+
+        document.getElementById('restart-btn').addEventListener('click', () => {
+            document.getElementById('mix-btn').innerText = "调制此刻 Mood Mix";
+            switchPage('analysis');
+            // 重置
+            visualizer.buildScene({ glassType: 'highball', iceType: 'none', garnishType: 'none', colorHex: new THREE.Color(0xffffff) });
+            visualizer.camera.position.set(0, 1.5, 7);
+            
+            document.getElementById('question-phase').style.opacity = '1';
+            document.getElementById('question-phase').style.pointerEvents = 'auto';
+            document.getElementById('analyzing-phase').style.opacity = '0';
+            document.getElementById('analyzing-phase').style.pointerEvents = 'none';
+            if(simulator) simulator.stop();
+            document.getElementById('mood-input').value = '';
+            document.getElementById('anime-result-image').style.opacity = 0;
+        });
+
+        document.getElementById('save-btn').addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const btn = document.getElementById('save-btn');
+            const oldText = btn.innerHTML;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> 绘制中...`;
+            
+            const pick = state.currentCocktail;
+            if(!pick) return;
+
+            // 填充导出容器
+            document.getElementById('export-name').innerText = pick.cn;
+            document.getElementById('export-en').innerText = pick.name;
+            document.getElementById('export-date').innerText = new Date().toLocaleDateString();
+            document.getElementById('export-code').innerText = Math.random().toString(36).substr(2,6).toUpperCase();
+            document.getElementById('export-base').innerText = pick.base;
+            document.getElementById('export-aroma').innerText = pick.note;
+            document.getElementById('export-desc').innerText = pick.desc;
+            document.getElementById('export-ingredients').innerHTML = pick.ingredients.map(i=>`<li>${i}</li>`).join('');
+            document.getElementById('export-steps').innerHTML = pick.steps.map(s=>`<li>${s}</li>`).join('');
+            document.getElementById('export-mood-text').innerText = (pick.userInput || state.userInput) ? `“${pick.userInput || state.userInput}”` : "";
+            document.getElementById('export-rationale').innerText = pick.rationale; // 导出Rationale
+            
+            const cont = document.getElementById('export-container');
+            cont.style.backgroundImage = pick.bgGradient;
+            cont.style.opacity = '1'; // 临时显示
+
+            try {
+                await new Promise(r => setTimeout(r, 100));
+                const canvas = await html2canvas(cont, { scale: 2, useCORS: true, backgroundColor: null });
+                const link = document.createElement('a');
+                link.download = `MoodMix_${Date.now()}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            } catch(e) { 
+                console.error(e); 
+                showToast("保存图片失败"); // 替换 alert
+            }
+            finally { cont.style.opacity = '0'; btn.innerHTML = oldText; }
+        });
+
+        document.getElementById('theme-btn').addEventListener('click', () => {
+            state.theme = state.theme === 'dark' ? 'light' : 'dark';
+            document.body.classList.toggle('light-mode');
+            const icon = document.querySelector('#theme-btn i');
+            const bg = document.getElementById('result-gradient-layer');
+            if(state.theme === 'light') {
+                icon.classList.replace('fa-moon', 'fa-sun');
+                if(state.currentCocktail) bg.style.background = `linear-gradient(rgba(255,255,255,0.8), rgba(255,255,255,0.8)), ${state.currentCocktail.bgGradient}`;
+            } else {
+                icon.classList.replace('fa-sun', 'fa-moon');
+                if(state.currentCocktail) {
+                    bg.style.background = `linear-gradient(to bottom, rgba(0,0,0,0.6), rgba(0,0,0,0.9)), ${state.currentCocktail.bgGradient}`;
+                }
+            }
+        });
+
+        const historyPanel = document.getElementById('history-panel');
+        document.getElementById('history-btn').addEventListener('click', () => historyPanel.classList.remove('translate-x-full'));
+        document.getElementById('close-history').addEventListener('click', () => historyPanel.classList.add('translate-x-full'));
+
+        function startApp() { switchPage('analysis'); }
+        document.getElementById('start-btn').addEventListener('click', startApp);
+
+    </script>
+</body>
+</html>
